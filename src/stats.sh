@@ -1,76 +1,188 @@
-#!/bin/sh -e
-# some stats about the server
+#!/bin/bash -e
 
-cat <<-EOF
+usage () {
+    cat <<'EOF'
 _       ___        ______  ______        ___       __
  )  ____) (__    __)    /  \    (__    __)  )  ____) 
 (  (___      |  |      /    \      |  |    (  (___   
  \___  \     |  |     /  ()  \     |  |     \___  \  
  ____)  )    |  |    |   __   |    |  |     ____)  ) 
 (      (_____|  |____|  (__)  |____|  |____(      (__
+                                  
+Print some stats about the server
+
+Usage:
+
+    stats [-F FORMAT]
+
+    -F FORMAT   define output format
+                can be 'txt' (default), 'csv' or 'json'
+    
+    -h          print this help
 
 EOF
+}
 
-# membres
-echo -e "\n[MEMBRES]"
+format=txt
 
-membres=$(cat /var/compta/user-contacts.tsv | wc -l)
-echo "membres: $membres"
 
-prez=$(cat /var/www/members-presentation/cache.json | jq '.renderedCounter')
-echo "présentations: $prez"
+while getopts 'F:h!' opt
+do
+    case $opt in
+        F)
+            format="$OPTARG"
+        ;;
 
-webring=$(cat /var/www/members-presentation/webring.json | jq -r '.urls | length')
-echo "sites dans le webring: $webring"
+        h)
+            usage
+            exit
+		;;
+        
+        ?)
+            usage
+            exit 1
+		;;
+    esac
+done
 
-# sites
-echo -e "\n[SITES]"
+
+userCount=$(cat /var/compta/user-contacts.tsv | wc -l)
+presentationCount=$(cat /var/www/members-presentation/cache.json | jq '.renderedCounter')
 
 websites="$(websites)"
-sites=$(echo "$websites" | wc -l)
-echo "nombres de sites hébergés: $sites"
+websiteCount=$(echo "$websites" | wc -l)
+subdomainsCount=$(echo "$websites" | grep -c ".club1.fr")
+otherCount=$((websiteCount - subdomainsCount))
+sitePerUser=$(echo "scale=2; $websiteCount/$userCount" | bc)
 
-subdomains=$(echo "$websites" | grep ".club1.fr" | wc -l)
-echo " | sous-domaines de club1: $subdomains"
-
-let others=$sites-$subdomains
-echo " | autres: $others"
-
-spm=$(echo "scale=2; $sites/$membres" | bc)
-echo "moyenne de sites par membres: $spm"
-
-# system
-echo -e "\n[SYSTÈME]"
+# shellcheck source=/dev/null
 . /etc/os-release
-echo "système d'exploitation: $PRETTY_NAME"
-spcent=$(df -h --output=pcent / | tail -1 | xargs)
-susedh=$(df -h --output=used / | tail -1 | xargs)
-echo "usage du SSD système: $susedh ($spcent)"
-
-# stockage
-echo -e "\n[STOCKAGE]"
+os="$NAME"
+version="$VERSION_ID"
+codename="$VERSION_CODENAME"
 
 # disk usage (xargs is using for trimming whitespaces)
-pcent=$(df -h --output=pcent /home | tail -1 | xargs)
-usedh=$(df -h --output=used /home | tail -1 | xargs)
-echo "usage du SSD /home: $usedh ($pcent)"
+sysDiskUsagePcent=$(df -h --output=pcent / | tail -1 | xargs)
+sysDiskUsagePcent="${sysDiskUsagePcent%\%}"
+sysDiskUsage=$(df -h --output=used / | tail -1 | xargs)
+sysDiskUsageRaw=$(df --output=used / | tail -1 | xargs)
+sysDiskUsageGiga=$(echo "scale=0; $sysDiskUsageRaw/(2^20)" | bc)
 
-# usage par membre
-used=$(df --output=used /home | tail -1 | xargs)
-upm=$(echo "scale=3; $used/$membres/(2^20)" | bc)
-echo "usage moyen par membre: $upm Go"
+userDiskUsagePcent=$(df -h --output=pcent /home | tail -1 | xargs)
+userDiskUsagePcent="${userDiskUsagePcent%\%}"
+userDiskUsage=$(df -h --output=used /home | tail -1 | xargs)
+userDiskUsageRaw=$(df --output=used /home | tail -1 | xargs)
+userDiskUsageGiga=$(echo "scale=0; $userDiskUsageRaw/(2^20)" | bc)
 
-# compta
-echo -e "\n[COMPTA]"
+diskUsagePerUser=$(echo "scale=2; $userDiskUsageRaw/$userCount/(2^20)" | bc)
 
-balance=$(compta-voir -bx)
-echo "balance: $balance €"
+comptaBalance=$(compta-voir -bx)
+comptaUnpaidCount=$(compta-voir -u -c adhesion -t | wc -l)
 
-unpaid=$(compta-voir -u -c adhesion -t | wc -l)
-echo "adhésions non-réglées: $unpaid"
+nlSubscribeCount=$(cat /var/nouvelles/.config/newsletter/emails | wc -l)
 
-# newsletter
-echo -e "\n[NEWSLETTER]"
+csv () {
+    echo "$userCount,$presentationCount,$diskUsagePerUser,$websiteCount,$subdomainsCount,$otherCount,$sitePerUser,$os,$version,$sysDiskUsagePcent,$sysDiskUsageGiga,$userDiskUsagePcent,$userDiskUsageGiga,$comptaBalance,$comptaUnpaidCount,$nlSubscribeCount"
+}
 
-inscriptions=$(cat /var/nouvelles/.config/newsletter/emails | wc -l)
-echo "inscriptions: $inscriptions"
+json () {
+    json=$(jq --null-input \
+        --arg userCount "$userCount" \
+        --arg presentationCount "$presentationCount" \
+        --arg diskUsagePerUser "$diskUsagePerUser" \
+        --arg websiteCount "$websiteCount" \
+        --arg subdomainsCount "$subdomainsCount" \
+        --arg otherCount "$otherCount" \
+        --arg sitePerUser "$sitePerUser" \
+        --arg os "$os" \
+        --arg version "$version" \
+        --arg sysDiskUsagePcent "$sysDiskUsagePcent" \
+        --arg sysDiskUsage "$sysDiskUsageGiga" \
+        --arg userDiskUsagePcent "$userDiskUsagePcent" \
+        --arg userDiskUsage "$userDiskUsageGiga" \
+        --arg comptaBalance "$comptaBalance" \
+        --arg comptaUnpaidCount "$comptaUnpaidCount" \
+        --arg nlSubscribeCount "$nlSubscribeCount" \
+        '{
+            "user": {
+                "total": $userCount|tonumber,
+                "presentation": $presentationCount|tonumber,
+                "averageDisk": $diskUsagePerUser|tonumber,
+            },
+            "website": {
+                "total": $websiteCount|tonumber,
+                "subdomain": $subdomainsCount|tonumber,
+                "other": $otherCount|tonumber,
+                "perUser": $sitePerUser|tonumber,
+            },
+            "system": {
+                "os": $os,
+                "version": $version|tonumber,
+            },
+            "disk": {
+                "system": {
+                        "usage": $sysDiskUsage|tonumber,
+                        "pcent": $sysDiskUsagePcent|tonumber,
+                },
+                "home": {
+                    "usage": $userDiskUsage|tonumber,
+                    "pcent": $userDiskUsagePcent|tonumber,
+                },
+            },
+            "compta": {
+                "balance": $comptaBalance|tonumber,
+                "unpaid": $comptaUnpaidCount|tonumber,
+            },
+            "newsletter": {
+                "subscribed": $nlSubscribeCount|tonumber,
+            },
+        }')
+    echo "$json"
+}
+
+
+txt () {
+    cat <<EOF
+[MEMBRES]
+membres: $userCount
+présentations: $presentationCount
+
+[SITES]
+total de sites hébergés: $websiteCount
+sous-domaines de club1: $subdomainsCount
+autres: $otherCount
+moyenne de sites par membres: $sitePerUser
+
+[SYSTÈME]
+système d'exploitation: $os $version ($codename)
+usage du SSD système: $sysDiskUsageGiga Go ($sysDiskUsagePcent%)
+
+[STOCKAGE]
+usage du SSD /home: $sysDiskUsageGiga Go ($userDiskUsagePcent%)
+usage moyen par membre: $diskUsagePerUser Go
+
+[COMPTA]
+balance: $comptaBalance €
+adhésions non-réglées: $comptaUnpaidCount
+
+[NEWSLETTER]
+inscriptions: $nlSubscribeCount
+EOF
+}
+
+case "$format" in
+    json)
+        json
+        ;;
+    txt)
+        txt
+        ;;
+    csv)
+        csv
+        ;;
+    *)
+        echo 'not a valid format'
+        usage
+        exit 1
+        ;;
+esac
