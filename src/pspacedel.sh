@@ -12,11 +12,12 @@ usage() {
 	echo "  -r    Keep home directory."
 	echo "  -m    Keep MariaDb MySql account."
 	echo "  -f    Keep FPM pool."
+	echo "  -c    Keep contact addresses."
 	echo "  -q    Quiet."
 	exit 0
 }
 
-optstring="hrmgq"
+optstring="hrmgcq"
 
 tryRoot
 parse $optstring $@
@@ -30,5 +31,6 @@ removeFromAllGroups
 [[ -z ${options[r]} ]] && homeDel
 [[ -z ${options[m]} ]] && sqlUserDel
 [[ -z ${options[f]} ]] && phpfpmpoolDel
+[[ -z ${options[c]} ]] && contactDel
 
 exit 0

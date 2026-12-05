@@ -76,6 +76,10 @@ loginGet() {
 	login=${params[0]}
 }
 
+passGen() {
+	openssl rand -base64 12
+}
+
 loginUpdate() {
 	local loginnew=$1
 	homeUpdate $loginnew
@@ -302,6 +306,20 @@ sleepProgress() {
 		printf '.'
 	done
 	echo
+}
+
+contactAdd() {
+	local addresses=$(echo "$@" | tr ' ' ',')
+	printf "%s\t%s\n" "$login" "$addresses" >> /var/compta/user-contacts.tsv
+}
+
+contactDel() {
+	sed -i -e "/^$login\t/d" /var/compta/user-contacts.tsv
+}
+
+newAccountEmailSend() {
+	sed -e "s#\${password}#$password#" "$DIR/../../share/club1/new-account-email.txt" \
+		| mailx -b root -s 'Mot de passe CLUB1, à changer' -- "$@"
 }
 
 ### Other functions

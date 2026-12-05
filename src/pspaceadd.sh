@@ -4,7 +4,7 @@ DIR="${BASH_SOURCE%/*}"
 
 usage() {
 	echo "Usage:"
-	echo "  pspaceadd [options] <login>"
+	echo "  pspaceadd [options] <login> <address> [address]..."
 	echo ""
 	echo "Options:"
 	echo "  -h    Show help."
@@ -20,9 +20,14 @@ optstring="hsmfq"
 tryRoot
 parse $optstring $@
 loginGet
+[ -z ${params[1]} ] && usage
 
 verbose "create user $login"
 nextuid=$(ldapnextuid)
+password=$(passGen)
+# ldapadduser uses the command defined in /etc/ldapscripts/ldapscripts.conf
+# to generate a password, which is set to "echo $CLUB1_PASSWORD".
+export CLUB1_PASSWORD="$password"
 ldapaddgroup $login $nextuid
 ldapadduser $login $login $nextuid
 mkhomedir_helper $login
@@ -34,6 +39,7 @@ chmod 750 /home/$login
 [[ -n ${options[f]} ]] && phpfpmpoolAdd
 
 compta-ajouter -c adhesion -m +35 -i "adhésion $login" -y
-echo "$login" >> /var/compta/user-contacts.tsv
+contactAdd "${params[@]:1}"
+newAccountEmailSend "${params[@]:1}"
 
 exit 0

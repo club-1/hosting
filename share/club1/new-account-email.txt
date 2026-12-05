@@ -1,0 +1,7 @@
+Infos de bienvenue : https://club1.fr/bienvenue
+
+Mot de passe, à changer :
+
+    ${password}
+
+Merci de ne pas répondre à cet email.
