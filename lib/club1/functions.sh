@@ -214,10 +214,11 @@ phpfpmpoolAdd() {
 }
 
 phpfpmpoolDel() {
+	local file="/etc/php/$phpversion/fpm/pool.d/$login.conf"
 	verbose "deleting fpm pool for '$login'"
-	rm "/etc/php/$phpversion/fpm/pool.d/$login.conf"
-	etckeeper vcs add $file
-	etckeeper commit -m "web: add PHP FPM pool for $login"
+	rm "$file"
+	etckeeper vcs add "$file"
+	etckeeper commit -m "web: del PHP FPM pool for $login"
 	systemctl restart "php$phpversion-fpm"
 }
 
