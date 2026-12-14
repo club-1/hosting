@@ -319,8 +319,9 @@ contactDel() {
 }
 
 newAccountEmailSend() {
+	verbose "sending password for '$login' by email to $@"
 	sed -e "s#\${password}#$password#" "$DIR/../../share/club1/new-account-email.txt" \
-		| mailx -b root -s 'Mot de passe CLUB1, à changer' -- "$@"
+		| mailx -v -s 'Mot de passe CLUB1, à changer' -- "$@"
 }
 
 ### Other functions
